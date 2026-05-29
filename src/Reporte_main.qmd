@@ -1,0 +1,284 @@
+---
+title: "Proyecto Final"
+author: "Ismael Maximiliano De Los Santos Huesca"
+date: today
+
+format:
+  pdf:
+    documentclass: article
+    include-before-body: portada.tex
+    geometry:
+      - margin=2cm
+    fontsize: 10pt
+    number-sections: true
+    toc: true
+    toc-title: "Table of Contents"
+    fig-cap-location: bottom
+    df-print: kable
+    keep-tex: true
+
+execute:
+  echo: true
+  warning: false
+  message: false
+  eval: true
+  freeze: auto
+  cache: true
+
+project:
+  type: default
+  execute-dir: project
+
+jupyter: bio_informatics
+
+code-block-font-size: \footnotesize
+
+header-includes:
+  - \usepackage{graphicx}
+  - \usepackage{amsmath}
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{caption}
+  - \usepackage{setspace}
+  - \usepackage{fancyhdr}
+  - \captionsetup{font=small}
+
+  # Interlineado sencillo
+  - \singlespacing
+
+  # Numeración de páginas
+  - \pagestyle{fancy}
+  - \fancyhf{}
+  - \fancyfoot[C]{\thepage}
+
+editor: visual
+--- 
+
+```{python}
+#| echo: false
+#| warning: false
+#| message: false
+
+import pandas as pd
+from IPython.display import display
+from tabulate import tabulate
+from IPython.display import Latex, display
+import textwrap
+
+def render_table(df, rows=20, font_size="scriptsize", resize=True, index=False):
+    table = tabulate(df.head(rows), headers="keys", tablefmt="latex", showindex=index)
+
+    latex_code = ""
+
+    if font_size:
+        latex_code += f"\\{font_size}\n"
+
+    if resize:
+        latex_code += f"\\resizebox{{\\textwidth}}{{!}}{{%\n{table}\n}}\n"
+    else:
+        latex_code += table
+
+    display(Latex(latex_code))
+
+
+def pretty_print(text, width=100):
+    """
+    Imprime texto ajustado al ancho deseado.
+    """
+
+    print(
+        textwrap.fill(
+            str(text), width=width, break_long_words=False, break_on_hyphens=False
+        )
+    )
+```
+
+
+\newpage 
+
+# Introducción 
+
+Las enfermedades neurodegenerativas son un conjunto de patologias que se carcterizan por la perdida progresica del tejido nueronal esta muerte masiva de este linaje en los ortganos propios del sistema nervioso centroal (SNC) es un fenomeno complejo que comprende diversos fenomenos complejos como el estres oxidativo y mitocondrial, disfuncion sinaptica, proteinopatias e inflamacion que en conjunto provocan la muerte de nueronas, perdida motora, cognitiva y demencia. 
+
+A si mismo procesos como la inflamación vienen acompañados de tranformaciones fenotipicas de las celulas propias del SNC [1],  siendo los astrocitos unas celulas importantes para el soporte neuronal, desarrollo y matenimiento de las sinapsis que a traves de un ambiente inflamatorio pueden llegar a contribuir a la neurodegenración a tarves de su fenotipo A1 citotoxico, sin embargo las alteraciones y factores que puedan regular esta respuesta sigue sin ser elucidada. 
+
+Un estudio reciente de Megagiannis Platon et al [2] explora el papel de un gen relacionado con el espectro del desorden autista CHD8 en la respuesta a la inflamación por parte de las celuals gliares astrociticas, para ello emplean diversos modelos murinos dentro del que se destaca los ratones Chd8fx/fx : Aldh1l1-CreERT2+/- para crear el KO del gen CHD8 especificamente en los astrocitos puediendo ver el efecto trancriptomico de esta delacion en los procesos de inflamación dentro del tejido de neocortex murino. 
+
+# Planteamiento 
+
+Para el estudio de los cambios transcriptomicos dentro del tejido cerebral se uso la induccion inflamatoria mediante la inyección de lipo polisacaridos LPS (moleculas propias de bacterias generalmente GRAM negativas) para inducir la respuesta inmune y por inflamatoria en el tejido cerebral por ello las muestras bajo el id GEO `GSE271650` referentes al bulk RNAseq de cortex de raton cuentan con 4 condiciones (KO + LPS , WT + LPS , KO + salina  y WT + salina) de las cuales se seleccionaron solo las muestras relacionadas con el tratamiento con LPS pues el interes de este proyecto se basa en evluar las diferencias en un contexto inflamatorio entre el genotipo astrocitico KO-CDH8 y WT sin interes particular en observar las diferenicas existentes entre el tratamiento pro-inflamatorio y el tratamiento control en relación a los dos genotipos. 
+
+Con el objetivo de evaluar estas diferenicas se llevó acabo un analisis de expresion diferencial (DEA) entre ambos genotipos selccionados en la condición pro-inflamatoria, para ello se hizó la descarga de los datos de secuenciacion a atraves de los ids unicos de "short read run" (srr) mediante `fasterq-dump` [3] asi mismo de herramientas de limpieza de los archivos de secuenciación como `fastp` [4] cuyos parametros de limpieza fueron definidos por los rportes de control de calidad `fastQC` [5] y `multiQC` [6], con las secuencias limpias se procedió con el alineamiento de la secuencias medinate la herramienta `STAR`[7] y `HISAT`[8], dos alineadores "tradicionales" con el objetivo de evaluar su desemepeño pues se ha visto que la eleccion de la herramienta de alineación no solo es fundamental para los pasos posteriores si no que es datos-dependiente, consecutivamente y acorde con la eleccion de los alineadores se hara la cuantificación de los mismos mediante la herramienta `featureCounts`[9] para obtener las matrices de conteos para finalmente proceder con todo el analisis de expresion diferenial usando `DESeq2` [10] como principal herramienta para el DEA pero con apoyo de las funciones de paquetes como `variancePartition` [11], `edgeR`[12] y `limma` [13].
+
+
+# Metología 
+
+## Descarga de los datos y QC
+El primer paso para realizar el DEA es la obtencion de todos los datos necesarios para cada paso en el analisis, desde los controles de calidada (QC) y limpieza hasta la cuantifiación de los conteos en las lecturas y el analisis esatdistico del DEA, para ello son requeridos los siguientes archivos: 
+
+- Genoma de referencia en formato fasta para el  anlineamiento: Se utilizó la misma version del genoma de referencia de mus musculus `GRCm39` pero en us ultrima release (M38) de todas las secuenucias (ALL) del genoma completo [14] a diferencia de la M28 que usan en el estudio. 
+- Archivo de anotacion: El archivo de anotación seleccionado fue  "Comprehensive gene annotation" de todas las secuencias (ALL) respecto a la misma version y realease (GRCm39 M38) 
+
+> Estos archivos fueron descargados mediante el los links sftp de GENCODE y el comando wget 
+
+```{bash download_ref} 
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: false
+
+mkdir -p data/reference/
+
+#reference fasta
+wget -O data/reference/GRCm39.genome.fa.gz https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M38/GRCm39.genome.fa.gz 
+
+#reference annotation
+wget -O data/reference/gencode.vM38.chr_patch_hapl_scaff.annotation.gtf.gz https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M38/gencode.vM38.chr_patch_hapl_scaff.annotation.gtf.gz
+```
+
+- Tabla de metadatos de las muestras: Obtenida directamente de RUN selector de asociado al GEO id [GSE271650](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE271650)  
+
+```{python}
+
+raw_metadata = pd.read_csv("data/GSE271650_Astrocites_KO_CHD8_metadata.csv")
+
+# celan only keeping the relevant information
+clean_metadata = raw_metadata[["Run", "Bases", "Experiment", "genotype", "Organism"]]
+
+# input download
+clean_metadata.iloc[:,0].to_csv("data/in_dw_srr.csv", index=False, header=False)
+```
+
+
+- Archivos de secuenciación: Todos relacionados a las condiciones de interes a se desacagraron traves de los SRR ids en las tabla de metadatos. 
+
+Para esta tarea se desarrollo un pipeline de nextflow que permite hacer la descarga y el control de calidad (QC) al mismo tiempo `src/preprocces_data.nf`
+
+```{bash download_srr}
+nextflow run \
+    -resume \
+    src/preprocces_data.nf \
+    -c src/preprocces.config \
+    --outdir data/SRR \
+    --outdir_QC results QC \
+    --onlydownload true \
+    --metadata data/in_dw_srr.csv \
+    -profile sge
+```
+
+Una vez ya descargados los datos el QC revelo que las secuencias cuentan con un prhed score muy alto lo que significa una buena confianza en las bases y en general una buena distribucion en metricas como el contenido de GC o contenidos de N, sin emabargo no todas sus metricas fueron perfectas por lo que se procedio con la limpieza de las secuencias mediante el software `fastp` el cual permite contender con aquellas secciones que no pasan del todo el QC, en el caso de nuestros datos la presencia de adaptadores es clara y particularmente de aquellos ricos en secuencias repetidas como polyG y poly a, asi como el contenido de bases en los inicios de las secuencias, por lo que se aplico el siguiente paso del pipeline de nexflow `src/preprocces_data.nf` especificando la opcion **--trim_front1** y **--trim_poly_x**. 
+
+```{python clean_in}
+
+#path con los datos limpios mediante fastp
+data_pth="/export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/data/SRR/"
+#conservamos solo los ids
+input_clean=clean_metadata[["Run"]]
+#cosntruimos las paths para ambos archivos paired y unpaired reads
+input_clean["fatq_1"]= data_pth + input_clean["Run"] + "/" + input_clean["Run"] + "_1.fastq.gz" 
+input_clean["fatq_2"]= data_pth + input_clean["Run"] + "/" + input_clean["Run"] + "_2.fastq.gz" 
+
+#guardamos la tabla 
+input_clean.to_csv("data/in_clean_srr.csv", header=False , index=False)
+```
+
+```{bash clean_srr}
+nextflow run src/preprocces_data.nf \
+    -c src/preprocces.config \
+    --outdir /export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/results \
+    --onlyclean true \
+    --metadata /export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/data/in_clean_srr.csv \
+    --trimF 10 \
+    --fastp_env "fastp" --fastp_args="--trim_poly_x" -profile sge
+```
+
+Con la limpieza de los datos se obutvo un reporte multiqc con mejores esatdisticas, se logro corregir el promblem principal relativo a la presenciua de adaptadores, sin embargo esto causo que las secuencias redujeran su tamaño promedio de casi 200 bp a cerca de 100 bp por lo que ahora el alineamiento se hara el alineamiento para obtener las posicione genomicas a las que perteencen. 
+
+## Alineamiento
+Para el paso del alineamiento la elección de la herramienta no es absoluta, ya que esta es dependiente de muchos factores, algunos de los mismos son más triviales y estan relacionadas a limitaciones tecnicas como la información disponible del organismo o los recursos de espacio, tiempo y poder de computo, esta ultima es la principal razon por la que muchos analisis optan por realizar el paso del alineamiento mediante **pseduoalineadores** como salmon o kallisto, sin embargo debido a que la referencia que usan estas aproximaciones son esencialmnete todos los transcritos registrados el espacio de busqueda se limita considerablemente y la asignacion de lecturas se ve mermada por la capacidad de la secuenciación de capturar la secuencia especifica registrada en la anotación. 
+
+Por lo que en este caso se usó dos alineadores tradicionales muy utilizados en la literatura, por su parte `hisat2` [15] es muy conocido por su bajo consumo de recursos y tiempo en comparación con otros alineadores tradicionales, siendo una opcion muy asequible para trabajos muy grendes y más preciso en lecturas de menor tamaño [16]. En contraste tambien se utilizó `star` [17] el cual destaca por su alta sensibilidad, desemepeño y mapeo unico [18]. 
+
+Sin embargo a pesar de tener a `star` como un claro trade-off entre costo computacional y rendimiento, el desemepeño real para obtener los mejores datos sigue siendo datos y contexto dependiente por lo que evaluamos el desempeño de ambas herramientas en los datos ya limpios mediante `fastp`, para ello se utilizó el mismo pipeline que para la limpieza y descarga el cual integra ambas herramientas para evaluar su desempeño.
+```{python align_in}
+
+#path con los datos limpios mediante fastp
+data_pth="/export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/results/clean_data/"
+
+#conservamos solo los ids
+input_align=clean_metadata[["Run"]]
+#cosntruimos las paths para ambos archivos paired y unpaired reads
+input_align["fatq_1"]= data_pth + input_clean["Run"] + "/" + input_clean["Run"] + "_1_clean.fastq.gz" 
+input_align["fatq_2"]= data_pth + input_clean["Run"] + "/" + input_clean["Run"] + "_2_clean.fastq.gz" 
+
+#guardamos la tabla 
+input_align.to_csv("data/in_align_srr.csv", header=False , index=False)
+```
+
+
+```{bash align_srr}
+nextflow run src/preprocces_data.nf \
+    -c src/preprocces.config \
+    --outdir /export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/results \
+    --onlyalign true \
+    --metadata /export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/data/in_align_srr.csv \
+    --aligner both \
+    --star_index /export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/data/reference/indexes/star \
+    --hisat_index /export/space3/users/ismadlsh/LCG/S4/transcriptomica/proyecto_final/data/reference/indexes/hisat/hisat \
+    --threads 8 \
+    -resume \
+    -profile sge
+```
+
+
+# Referencias 
+
+1. .Liddelow SA, Guttenplan KA, Clarke LE, Bennett FC, Bohlen CJ, Schirmer L, Bennett ML, Münch AE, Chung WS, Peterson TC, Wilton DK, Frouin A, Napier BA, Panicker N, Kumar M, Buckwalter MS, Rowitch DH, Dawson VL, Dawson TM, Stevens B, Barres BA. Neurotoxic reactive astrocytes are induced by activated microglia. Nature. 2017 Jan 26;541(7638):481-487. doi: 10.1038/nature21029. Epub 2017 Jan 18. PMID:28099414; PMCID: PMC5404890.
+
+2. Megagiannis, P., Mei, Y., Yan, R. E., Yuan, L., Wilde, J. J., Eckersberg, H., Suresh, R., Tan, X., Chen, H., Farmer, W. T., Cha, K., Le, P. U., Catoire, H., Rochefort, D., Kwan, T., Yee, B. A., Dion, P., Krishnaswamy, A., Cloutier, J., . . . Zhou, Y. (2024). Autism-associated CHD8 controls reactive gliosis and neuroinflammation via remodeling chromatin in astrocytes. Cell Reports, 43(8), 114637. https://doi.org/10.1016/j.celrep.2024.114637
+
+3. Leinonen, R., Sugawara, H., Shumway, M., & International Nucleotide Sequence Database Collaboration. (2011). The sequence read archive. Nucleic Acids Research, 39(suppl_1), D19–D21. https://doi.org/10.1093/nar/gkq1019
+
+4. Chen, S., Zhou, Y., Chen, Y., & Gu, J. (2018). fastp: An ultra-fast all-in-one FASTQ preprocessor. Bioinformatics, 34(17), i884–i890. https://doi.org/10.1093/bioinformatics/bty560  
+
+5. Andrews, S. (2010). FastQC: A quality control tool for high throughput sequence data [Software]. Babraham Bioinformatics. https://www.bioinformatics.babraham.ac.uk/projects/fastqc/
+
+6. Ewels, P., Magnusson, M., Lundin, S., & Käller, M. (2016). MultiQC: Summarize analysis results for multiple tools and samples in a single report. Bioinformatics, 32(19), 3047–3048. https://doi.org/10.1093/bioinformatics/btw354 
+
+7. Dobin, A., Davis, C. A., Schlesinger, F., Drenkow, J., Zaleski, C., Jha, S., Batut, P., Chaisson, M., & Gingeras, T. R. (2013). STAR: Ultrafast universal RNA-seq aligner. Bioinformatics, 29(1), 15–21. https://doi.org/10.1093/bioinformatics/bts635 
+
+8. Kim, D., Langmead, B., & Salzberg, S. L. (2015). HISAT: A fast spliced aligner with low memory requirements. Nature Methods, 12(4), 357–360. https://doi.org/10.1038/nmeth.3317 
+
+9. Liao, Y., Smyth, G. K., & Shi, W. (2014). featureCounts: An efficient general purpose program for assigning sequence reads to genomic features. Bioinformatics, 30(7), 923–930. https://doi.org/10.1093/bioinformatics/btt656  
+
+10. Love, M. I., Huber, W., & Anders, S. (2014). Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2. Genome Biology, 15(12), 550. https://doi.org/10.1186/s13059-014-0550-8 
+
+11. Hoffman, G. E., & Schadt, E. E. (2016). variancePartition: Interpreting drivers of variation in complex gene expression studies. BMC Bioinformatics, 17, 483. https://doi.org/10.1186/s12859-016-1323-z 
+
+12. Robinson, M. D., McCarthy, D. J., & Smyth, G. K. (2010). edgeR: A Bioconductor package for differential expression analysis of digital gene expression data. Bioinformatics, 26(1), 139–140. https://doi.org/10.1093/bioinformatics/btp616 
+
+13. Ritchie, M. E., Phipson, B., Wu, D., Hu, Y., Law, C. W., Shi, W., & Smyth, G. K. (2015). limma powers differential expression analyses for RNA-sequencing and microarray studies. Nucleic Acids Research, 43(7), e47. https://doi.org/10.1093/nar/gkv007 
+
+14. Genome Reference Consortium. (2020). Mouse genome assembly GRCm39. National Center for Biotechnology Information. https://www.ncbi.nlm.nih.gov/grc/mouse/data?asm=GRCm39 
+
+15. Kim, D., Paggi, J. M., Park, C., Bennett, C., & Salzberg, S. L. (2019). Graph-based genome alignment and genotyping with HISAT2 and HISAT-genotype. Nature Biotechnology, 37(8), 907–915. https://doi.org/10.1038/s41587-019-0201-4 
+
+16. Coxe, T., Burks, D. J., Singh, U., Mittler, R., & Azad, R. K. (2024). Benchmarking RNA-Seq Aligners at Base-Level and Junction Base-Level Resolution Using the Arabidopsis thaliana Genome. Plants, 13(5), 582. https://doi.org/10.3390/plants13050582 
+
+17. Dobin, A., Davis, C. A., Schlesinger, F., Drenkow, J., Zaleski, C., Jha, S., Batut, P., Chaisson, M., & Gingeras, T. R. (2013). STAR: Ultrafast universal RNA-seq aligner. Bioinformatics, 29(1), 15–21. https://doi.org/10.1093/bioinformatics/bts635 
+
+18. Baruzzo, G., Hayer, K. E., Kim, E. J., Di Camillo, B., FitzGerald, G. A., & Grant, G. R. (2016). Simulation-based comprehensive benchmarking of RNA-seq aligners. Nature Methods, 14(2), 135-139. https://doi.org/10.1038/nmeth.4106
+
+# Anexo 
+
+![](){fig-alt="" fig-align="center"}
+
+## QC results 
+
+![Raw_data_adapters](../results/QC/fastqc_adapter_content_plot_raw_data.png){fig-alt="MultiQC plot de los datos crudos en la presencia de adaptadores en las secuencias" fig-align="center"}
+
+![Raw_data_base_content](../results/QC/fastqc_per_base_sequence_content_plot_raw_data.png){fig-alt="MultiQC plot de los datos crudos en el contenido de bases al inicio de las secuencias" fig-align="center"}
+
+![Raw_data_multi_heatmap](../results/QC/fastqc-status-check-heatmap_raw_data.png){fig-alt="MultiQC heatmap estadisticas de control de calidad generales" fig-align="center"} 
+
+![Clean_data_multi_heatmao](../results/QC/fastqc-status-check-heatmap_clean_data.png){fig-alt="MultiQC heatmap estadisticas de control de calidad generales despues de la limpieza" fig-align="center"}

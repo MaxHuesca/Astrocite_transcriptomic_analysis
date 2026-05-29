@@ -1,0 +1,35 @@
+#ignore all the large files that could be contained in the data proccesing and dowload
+#========================================================================
+#Large files from the data directory
+#========================================================================
+data/*.fastq
+data/*.gz
+data/SRR*
+data/reference
+#========================================================================
+#Results large files
+#========================================================================
+results/alignments
+results/clean_data
+results/count_matrixes
+results/QC/clean_data
+results/QC/raw_data
+#========================================================================
+#SRC temporary and cache files
+#========================================================================
+src/.jupyter_cache
+#========================================================================
+#general extensions of large files or temporary ones
+#========================================================================
+*.out
+work/
+*.err
+*.bam
+*.sam
+*.gz
+*.fastq
+temp*
+/.quarto/
+**/*.quarto_ipynb
+_freeze
+.nextflow*
